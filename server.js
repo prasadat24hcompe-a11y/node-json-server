@@ -1,14 +1,25 @@
 
-// Step 1: Import Express
 const express = require("express");
 
-// Step 2: Create an Express application
+// Import our validation schema
+const { userSchema } = require("./schemas");
+
+// Import our middleware functions
+const { validateBody, errorHandler } = require("./middleware");
+
+// Create Express application
 const app = express();
 
-// Step 3: Define the port number
 const PORT = 3000;
 
-// Step 4: Create the welcome route
+// Middleware to read incoming JSON data
+app.use(express.json());
+
+// ----------------------------------
+// GET ROUTES (From Task 1)
+// ----------------------------------
+
+// Welcome route
 app.get("/", (req, res) => {
     res.json({
         success: true,
@@ -16,7 +27,7 @@ app.get("/", (req, res) => {
     });
 });
 
-// Step 5: Create the hello route
+// Hello route
 app.get("/api/hello", (req, res) => {
     res.json({
         success: true,
@@ -24,7 +35,7 @@ app.get("/api/hello", (req, res) => {
     });
 });
 
-// Step 6: Create the internship route
+// Internship route
 app.get("/api/internship", (req, res) => {
     res.json({
         success: true,
@@ -37,7 +48,7 @@ app.get("/api/internship", (req, res) => {
     });
 });
 
-// Step 7: Create the server status route
+// Server status route
 app.get("/api/status", (req, res) => {
     res.json({
         success: true,
@@ -46,15 +57,40 @@ app.get("/api/status", (req, res) => {
     });
 });
 
-// Step 8: Handle unknown routes (404)
-app.use((req, res) => {
-    res.status(404).json({
-        success: false,
-        message: "Route not found"
+// ----------------------------------
+// POST ROUTE (New in Task 2)
+// ----------------------------------
+
+// Create a user with validated information
+app.post("/api/users", validateBody(userSchema), (req, res) => {
+    res.status(201).json({
+        success: true,
+        message: "User information is valid!",
+        user: req.body
     });
 });
 
-// Step 9: Start the server
+// ----------------------------------
+// 404 HANDLER
+// ----------------------------------
+
+// Forward unknown routes to central error handler
+app.use((req, res, next) => {
+    const error = new Error("Route not found");
+    error.statusCode = 404;
+    next(error);
+});
+
+// ----------------------------------
+// CENTRAL ERROR HANDLER
+// ----------------------------------
+
+app.use(errorHandler);
+
+// ----------------------------------
+// START SERVER
+// ----------------------------------
+
 app.listen(PORT, () => {
     console.log(`Server is running at http://localhost:${PORT}`);
 });
