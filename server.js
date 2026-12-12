@@ -1,25 +1,27 @@
 
 const express = require("express");
 
-// Import our validation schema
+// Import validation schema
 const { userSchema } = require("./schemas");
 
-// Import our middleware functions
+// Import middleware
 const { validateBody, errorHandler } = require("./middleware");
+
+// Import SQLite database connection
+const db = require("./db");
 
 // Create Express application
 const app = express();
 
 const PORT = 3000;
 
-// Middleware to read incoming JSON data
+// Read incoming JSON
 app.use(express.json());
 
 // ----------------------------------
-// GET ROUTES (From Task 1)
+// GET ROUTES (Task 1)
 // ----------------------------------
 
-// Welcome route
 app.get("/", (req, res) => {
     res.json({
         success: true,
@@ -27,7 +29,6 @@ app.get("/", (req, res) => {
     });
 });
 
-// Hello route
 app.get("/api/hello", (req, res) => {
     res.json({
         success: true,
@@ -35,7 +36,6 @@ app.get("/api/hello", (req, res) => {
     });
 });
 
-// Internship route
 app.get("/api/internship", (req, res) => {
     res.json({
         success: true,
@@ -48,7 +48,6 @@ app.get("/api/internship", (req, res) => {
     });
 });
 
-// Server status route
 app.get("/api/status", (req, res) => {
     res.json({
         success: true,
@@ -58,23 +57,97 @@ app.get("/api/status", (req, res) => {
 });
 
 // ----------------------------------
-// POST ROUTE (New in Task 2)
+// GET ALL USERS (Task 3)
 // ----------------------------------
 
-// Create a user with validated information
-app.post("/api/users", validateBody(userSchema), (req, res) => {
-    res.status(201).json({
-        success: true,
-        message: "User information is valid!",
-        user: req.body
-    });
+app.get("/api/users", async (req, res, next) => {
+    try {
+        const users = await db("users")
+            .select("id", "name", "email", "age")
+            .orderBy("id", "asc");
+
+        res.json({
+            success: true,
+            count: users.length,
+            users: users
+        });
+
+    } catch (error) {
+        next(error);
+    }
 });
+
+// ----------------------------------
+// GET USER BY ID (Task 3)
+// ----------------------------------
+
+app.get("/api/users/:id", async (req, res, next) => {
+    try {
+        const id = Number(req.params.id);
+
+        if (!Number.isInteger(id) || id < 1) {
+            const error = new Error("Please provide a valid user ID.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const user = await db("users")
+            .where({ id: id })
+            .first();
+
+        if (!user) {
+            const error = new Error("User not found.");
+            error.statusCode = 404;
+            throw error;
+        }
+
+        res.json({
+            success: true,
+            user: user
+        });
+
+    } catch (error) {
+        next(error);
+    }
+});
+
+// ----------------------------------
+// CREATE USER (Tasks 2 and 3)
+// ----------------------------------
+
+app.post(
+    "/api/users",
+    validateBody(userSchema),
+    async (req, res, next) => {
+        try {
+            // Insert validated user into SQLite
+            await db("users").insert({
+                name: req.body.name,
+                email: req.body.email,
+                age: req.body.age
+            });
+
+            // Retrieve the newly created user
+            const user = await db("users")
+                .where({ email: req.body.email })
+                .first();
+
+            res.status(201).json({
+                success: true,
+                message: "User created successfully!",
+                user: user
+            });
+
+        } catch (error) {
+            next(error);
+        }
+    }
+);
 
 // ----------------------------------
 // 404 HANDLER
 // ----------------------------------
 
-// Forward unknown routes to central error handler
 app.use((req, res, next) => {
     const error = new Error("Route not found");
     error.statusCode = 404;

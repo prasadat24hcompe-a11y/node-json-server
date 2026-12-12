@@ -2,7 +2,7 @@
 const validateBody = (schema) => {
     return (req, res, next) => {
 
-        // Validate the incoming request body
+        // Validate incoming request body
         const result = schema.safeParse(req.body);
 
         if (!result.success) {
@@ -11,7 +11,6 @@ const validateBody = (schema) => {
 
             error.statusCode = 400;
 
-            // Extract clear validation messages
             error.details = result.error.issues.map((issue) => ({
                 field: issue.path.join("."),
                 message: issue.message
@@ -20,7 +19,7 @@ const validateBody = (schema) => {
             return next(error);
         }
 
-        // Continue with validated data
+        // Use validated data
         req.body = result.data;
 
         next();
@@ -28,13 +27,18 @@ const validateBody = (schema) => {
 };
 
 
-// Central error handler
+// ----------------------------------
+// CENTRAL ERROR HANDLER
+// ----------------------------------
+
 const errorHandler = (err, req, res, next) => {
 
-    // Determine the correct HTTP status code
-    const statusCode = err.statusCode || err.status || 500;
+    // If response has already started, delegate the error
+    if (res.headersSent) {
+        return next(err);
+    }
 
-    // Handle invalid JSON separately
+    // Handle invalid JSON
     if (err.type === "entity.parse.failed") {
         return res.status(400).json({
             success: false,
@@ -42,9 +46,25 @@ const errorHandler = (err, req, res, next) => {
         });
     }
 
-    // Handle unexpected server errors safely
-    if (statusCode >= 500) {
-        console.error(err);
+    // Handle duplicate email or other database constraints
+    if (
+        err.code === "SQLITE_CONSTRAINT" ||
+        err.code === "SQLITE_CONSTRAINT_UNIQUE" ||
+        err.code === "SQLITE_CONSTRAINT_PRIMARYKEY"
+    ) {
+        return res.status(409).json({
+            success: false,
+            message: "Database conflict. The email may already exist."
+        });
+    }
+
+    // Determine HTTP status
+    const statusCode = err.statusCode || err.status || 500;
+
+    // Handle unexpected server errors
+    if (statusCode >= 500 || statusCode < 400 || statusCode > 499) {
+
+        console.error("Server error:", err);
 
         return res.status(500).json({
             success: false,
@@ -52,8 +72,8 @@ const errorHandler = (err, req, res, next) => {
         });
     }
 
-    // Handle validation errors and other client errors
-    res.status(statusCode).json({
+    // Handle client errors
+    return res.status(statusCode).json({
         success: false,
         message: err.message || "Request failed",
         ...(err.details && { errors: err.details })
@@ -61,7 +81,7 @@ const errorHandler = (err, req, res, next) => {
 };
 
 
-// Export middleware functions
+// Export middleware
 module.exports = {
     validateBody,
     errorHandler
